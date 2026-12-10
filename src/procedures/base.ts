@@ -696,9 +696,19 @@ export class BaseProcedureFactory<
 
       const hashedPassword = await hashPassword(password);
 
+      // The link only ever goes to the account's email, so using it proves that
+      // inbox: the address is confirmed from here on.
+      const user = await this.config.database.user.findById(passwordReset.userId);
+      const newlyVerified = Boolean(user?.email) && user?.emailVerificationStatus !== 'VERIFIED';
+
       await this.config.database.user.update(passwordReset.userId, {
         password: hashedPassword,
+        ...(newlyVerified && { emailVerificationStatus: 'VERIFIED', otpForEmailVerification: null }),
       });
+
+      if (newlyVerified && this.config.hooks?.onEmailVerified) {
+        await this.config.hooks.onEmailVerified(passwordReset.userId);
+      }
 
       await this.config.database.passwordReset.delete(token);
 

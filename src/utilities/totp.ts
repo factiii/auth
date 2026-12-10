@@ -12,11 +12,19 @@ const BASE32_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const TOTP_PERIOD_MS = 30_000;
 
 /**
+ * Length of a new TOTP secret in Base32 characters. Each character carries 5
+ * bits, so 32 characters is 160 bits, the key size RFC 4226 §4 recommends for
+ * HMAC-SHA1. It was 16 (80 bits); secrets made then are still accepted, since
+ * verification reads whatever length is stored.
+ */
+const TOTP_SECRET_LENGTH = 32;
+
+/**
  * Generate a random TOTP secret
- * @param length - Length of the secret (default: 16)
+ * @param length - Length of the secret (default: 32, i.e. 160 bits)
  * @returns Base32 encoded secret
  */
-export function generateTotpSecret(length = 16): string {
+export function generateTotpSecret(length = TOTP_SECRET_LENGTH): string {
   const randomBytes = crypto.randomBytes(length);
   let secret = '';
   for (let i = 0; i < length; i++) {

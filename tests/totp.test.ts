@@ -9,14 +9,20 @@ import {
 } from '../src/utilities/totp';
 
 describe('generateTotpSecret', () => {
-  it('generates a secret of default length 16', () => {
+  it('generates a 160-bit secret by default (32 Base32 characters)', () => {
     const secret = generateTotpSecret();
-    expect(secret).toHaveLength(16);
+    expect(secret).toHaveLength(32);
   });
 
   it('generates a secret of custom length', () => {
-    const secret = generateTotpSecret(32);
-    expect(secret).toHaveLength(32);
+    const secret = generateTotpSecret(16);
+    expect(secret).toHaveLength(16);
+  });
+
+  it('still verifies a code from an older 80-bit (16-character) secret', async () => {
+    const secret = generateTotpSecret(16);
+    const code = await generateTotpCode(secret);
+    expect(await verifyTotp(code, secret)).toBe(true);
   });
 
   it('only contains valid base32 characters', () => {
