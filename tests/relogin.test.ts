@@ -1,7 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
 
+import jwt from 'jsonwebtoken';
+
 import {
   carryDeviceTwoFaSecret,
+  issueAuthCookies,
   revokeDeviceSessionsForUser,
 } from '../src/utilities/issueCookies';
 import { createAuthToken } from '../src/utilities/jwt';
@@ -380,5 +383,78 @@ describe('carryDeviceTwoFaSecret', () => {
     ).resolves.toBeUndefined();
     expect(consoleError).toHaveBeenCalled();
     consoleError.mockRestore();
+  });
+});
+
+describe('issueAuthCookies account limit', () => {
+  // A full device must still take a sign-in back to an account it holds: that
+  // account's old session was just revoked, so it no longer takes a slot.
+  function setupIssue(rows: SessionRow[], maxAccounts: number) {
+    const { config, revoke } = buildConfig(rows);
+    Object.assign(config, {
+      maxAccounts,
+      cookieSettings: { sameSite: 'Lax', secure: true, path: '/', domain: 'example.com' },
+      tokenSettings: { jwtExpiry: 3600 },
+    });
+    const headers: Record<string, unknown> = {};
+    const res = { setHeader: vi.fn((k: string, v: unknown) => (headers[k] = v)) };
+    const sessionsInToken = () => {
+      const cookies = ([] as string[]).concat(headers['Set-Cookie'] as string[]);
+      const auth = cookies.find((c) => c.startsWith(`${STORAGE_KEYS.authToken}=`))!;
+      const token = auth.split(';')[0].split('=')[1];
+      return (jwt.decode(token) as { sessions: number[] }).sessions;
+    };
+    return { config, revoke, res, sessionsInToken };
+  }
+
+  const issue = (config: ResolvedAuthConfig, res: unknown, cookie: string, newId: number, userId = 1) =>
+    issueAuthCookies(config, {
+      ctx: { headers: { cookie }, res } as never,
+      session: { id: newId, userId } as never,
+      updatedAt: new Date(),
+    });
+
+  it('signs back in to an account on a full device once its old session is revoked', async () => {
+    const rows: SessionRow[] = [
+      { id: 10, userId: 1, socketId: null, revokedAt: null },
+      { id: 11, userId: 2, socketId: null, revokedAt: null },
+    ];
+    const { config, revoke, res, sessionsInToken } = setupIssue(rows, 2);
+    const cookie = cookieFor([10, 11]);
+
+    await revokeDeviceSessionsForUser(config, cookie, 1);
+    await issue(config, res, cookie, 20);
+
+    expect(sessionsInToken()).toEqual([11, 20]);
+    expect(revoke).not.toHaveBeenCalledWith(20);
+  });
+
+  it('does not count sessions that are revoked or gone', async () => {
+    const rows: SessionRow[] = [
+      { id: 11, userId: 2, socketId: null, revokedAt: new Date() },
+      { id: 12, userId: 3, socketId: null, revokedAt: null },
+    ];
+    const { config, res, sessionsInToken } = setupIssue(rows, 2);
+
+    // 13 is in the cookie but no longer in the database.
+    await issue(config, res, cookieFor([11, 12, 13]), 20);
+
+    expect(sessionsInToken()).toEqual([12, 20]);
+  });
+
+  it('refuses a new account on a device full of live ones, and retires the session made for it', async () => {
+    const rows: SessionRow[] = [
+      { id: 11, userId: 2, socketId: null, revokedAt: null },
+      { id: 12, userId: 3, socketId: null, revokedAt: null },
+    ];
+    const { config, revoke, res } = setupIssue(rows, 2);
+
+    await expect(issue(config, res, cookieFor([11, 12]), 20)).rejects.toThrow(
+      'Maximum of 2 accounts on this device'
+    );
+    expect(revoke).toHaveBeenCalledWith(20);
+    expect(revoke).not.toHaveBeenCalledWith(11);
+    expect(revoke).not.toHaveBeenCalledWith(12);
+    expect(res.setHeader).not.toHaveBeenCalled();
   });
 });

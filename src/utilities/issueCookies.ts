@@ -41,18 +41,26 @@ export async function issueAuthCookies(
   // At maxAccounts=1, new login always replaces the existing slot.
   const carried = config.maxAccounts <= 1 ? [] : dedupedExisting;
 
-  if (carried.length + 1 > config.maxAccounts) {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: `Maximum of ${config.maxAccounts} accounts on this device. Remove an account first.`,
-    });
-  }
-
   let validatedExisting: number[] = carried;
   if (carried.length > 0) {
     const rows = await config.database.session.findManyByIds(carried);
     const validIds = new Set(rows.filter((r) => !r.revokedAt).map((r) => r.id));
     validatedExisting = carried.filter((id) => validIds.has(id));
+  }
+
+  // Count only live sessions. A sign-in back to an account this device already
+  // holds has just revoked that account's old session
+  // (`revokeDeviceSessionsForUser`), and a revoked or deleted one takes no slot,
+  // so counting the raw cookie refused that sign-in on a full device, after it
+  // had already cost the account its old session.
+  if (validatedExisting.length + 1 > config.maxAccounts) {
+    // Nothing will ever use the session made for this sign-in: retire it rather
+    // than leave it live and unreachable.
+    await config.database.session.revoke(session.id);
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: `Maximum of ${config.maxAccounts} accounts on this device. Remove an account first.`,
+    });
   }
 
   const sessions = [...validatedExisting, session.id];
