@@ -26,6 +26,29 @@ function matchesIdentifier<T extends { email?: string | null; username?: string 
 }
 
 /**
+ * The reset code goes to the account's email, so that address must be proven
+ * to belong to the user: an unconfirmed address could be anyone's, and a code
+ * sent there would let its owner turn 2FA off. Applies only when the app uses
+ * email verification; without it no address is ever confirmed, and refusing
+ * would lock every user out of this recovery path.
+ *
+ * The way out is a password reset: its link goes to the same address and
+ * confirms it when used (`resetPassword`), after which this reset works.
+ */
+function assertEmailVerified(
+  config: ResolvedAuthConfig,
+  user: { emailVerificationStatus?: string | null }
+) {
+  if (config.features.emailVerification && user.emailVerificationStatus !== 'VERIFIED') {
+    throw new TRPCError({
+      code: 'FORBIDDEN',
+      message:
+        'Your email address is not confirmed. Reset your password from the link we email you, which confirms it, then reset 2FA.',
+    });
+  }
+}
+
+/**
  * Build the `twoFaReset` procedure: re-authenticates the user with
  * username + password, then emails them a 6-digit OTP they can use
  * to disable 2FA via `twoFaResetVerify`.
@@ -83,6 +106,8 @@ export function buildTwoFaResetProcedures(
       });
     }
 
+    assertEmailVerified(config, user);
+
     const otp = generateOtp();
     const expiresAt = new Date(Date.now() + config.tokenSettings.otpValidityMs);
 
@@ -113,6 +138,11 @@ export function buildTwoFaResetProcedures(
     if (!otp) {
       throw new TRPCError({ code: 'FORBIDDEN', message: 'Invalid or expired OTP' });
     }
+
+    // Checked after the code, so this answer needs the emailed code. A code
+    // sent before the address became unconfirmed (an older release, or a
+    // changed email) must not still work.
+    assertEmailVerified(config, user);
 
     await config.database.otp.delete(otp.id);
 
