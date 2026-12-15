@@ -1,5 +1,25 @@
 # @factiii/auth
 
+## 1.1.0
+
+### Minor Changes
+
+- 37e31e3: A signed-in request still in flight at sign-out can answer after it and write the readable client cookie back, so the browser read a signed-in visitor until its next call returned 401. Sign-out can't stop that response, so it now leaves a marker instead:
+  
+  - The client cookie payload carries `issuedAt` (ms), stamped by `setAuthCookies` and `setClientCookie`.
+  - `clearAuthCookies` also writes `<clientToken>-out=<ms>`, readable, on the client cookie's domain, for the cookie's `maxAge`.
+  - `readClientSession` / `hasClientSession` (`@factiii/auth/browser`) ignore a client cookie issued before that marker. A cookie without `issuedAt` (written by an older version) beside a marker reads as signed out; with no marker, nothing changes.
+  - New exports: `signedOutCookieName` (server and browser), and `readSignedOutAt` / `isIssuedAfterSignOut` (browser) for apps that read the client cookie themselves.
+  
+  Apps that re-scope auth cookies by name (for example to a second domain) must re-scope `<clientToken>-out` too.
+- 1d39d92: Sign-in and 2FA recovery no longer tell a stranger anything about an account, and every code check has a cap.
+  
+  - `login` checks the password before saying anything about the account. A missing account, a wrong password and an account that signs in another way (Google, Apple, a passkey, email) all get `FORBIDDEN` "Invalid credentials.", in about the same time. "Your account has been banned." / "deactivated." now come only after the right password. The old "This account uses Google sign-in…" and passkey hints are gone, because they named how a stranger's account signs in.
+  - `twoFaReset` answers a missing account, a wrong password, an account with no password and one without 2FA the same way (`FORBIDDEN` "Invalid credentials."). It used to answer `UNAUTHORIZED` for some and `BAD_REQUEST` "Social login accounts cannot use 2FA reset." for others.
+  - `twoFaResetVerify` allows 5 tries per username per 15 minutes, then answers `TOO_MANY_REQUESTS`. An unknown username and a wrong code both get `FORBIDDEN` "Invalid or expired code." (was `NOT_FOUND` "User not found" and "Invalid or expired OTP").
+  - The per-account cap on 2FA codes (10 per 15 minutes) now applies to password login too, where it used to apply only to email sign-in, magic links and OAuth.
+  - Both caps use `emailLogin.rateLimit` when the app configures it. Without it they count in the server process, which still caps a brute force but counts each process on its own; apps running several processes should configure the shared limiter.
+
 ## 1.0.3
 
 ### Patch Changes
