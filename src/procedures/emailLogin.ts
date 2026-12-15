@@ -26,6 +26,7 @@ import { detectBrowser } from '../utilities/browser';
 import type { ResolvedAuthConfig, ResolvedEmailLoginConfig } from '../utilities/config';
 import { createUserWithFreshUsername, uniqueViolationField } from '../utilities/createUser';
 import { sameIdentifier } from '../utilities/emailMatch';
+import { TOO_MANY_TRIES } from '../utilities/rateLimit';
 import {
   carryDeviceTwoFaSecret,
   issueAuthCookies,
@@ -54,7 +55,6 @@ const CODE_DIGITS = 6;
 const CODE_DID_NOT_WORK = 'That code did not work. Check it and try again.';
 const LINK_EXPIRED = 'That link has expired. Ask for a new one.';
 const EMAIL_NOT_CONFIRMED = 'Sign in another way, then confirm this email in your account.';
-const TOO_MANY_TRIES = 'Too many tries. Wait a few minutes and try again.';
 
 export type EmailLoginAttemptStore = NonNullable<DatabaseAdapter['emailLoginAttempt']>;
 type AttemptStore = EmailLoginAttemptStore;

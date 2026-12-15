@@ -16,6 +16,7 @@ import { TRPCError } from '@trpc/server';
 
 import type { AuthUser } from '../../adapters/database';
 import type { ResolvedAuthConfig } from '../../utilities/config';
+import { createMemoryRateLimit, type RateLimit, TOO_MANY_TRIES } from '../../utilities/rateLimit';
 import { isTwoFaEnabled, verifyTwoFaChallenge } from './verifyChallenge';
 
 /** How a sign-in proved itself before any second step. */
@@ -34,7 +35,6 @@ export const MAX_SECOND_STEP_FAILURES = 5;
 export const SECOND_STEP_CODES_PER_USER = 10;
 const SECOND_STEP_WINDOW_SEC = 15 * 60;
 
-const TOO_MANY_CODES = 'Too many tries. Wait a few minutes and try again.';
 
 /** True when this account must still present a DEVICE factor after `firstFactor`. */
 export function requiresDeviceStep(
@@ -59,9 +59,11 @@ export type DeviceStepOutcome = { kind: 'pending'; pendingLoginId: string } | { 
  * a magic link, a provider token — could rotate IPs and walk TOTP space against
  * one credential.
  *
- * Counts go through `emailLogin.rateLimit`, the consumer's limiter. A path with no
- * limiter configured keeps its old unbounded behaviour, except email sign-in,
- * which requires one.
+ * Counts go through `emailLogin.rateLimit`, the consumer's limiter. The per-user
+ * cap on codes applies on every path, password login included: with no limiter
+ * configured it counts in this process (`createMemoryRateLimit`). The
+ * per-credential failure budget and approval lock need a guard and a configured
+ * limiter. Email sign-in refuses to run without one.
  */
 export interface DeviceStepGuard {
   /** Names the first-factor credential, e.g. `emailLogin:<attemptId>`. */
@@ -74,6 +76,19 @@ export interface DeviceStepGuard {
    * code step instead.
    */
   lockApproval?: boolean;
+}
+
+/** One in-process limiter per config, for apps that configured none. */
+const fallbackLimits = new WeakMap<ResolvedAuthConfig, RateLimit>();
+
+function perUserCodeLimit(config: ResolvedAuthConfig): RateLimit {
+  if (config.emailLogin?.rateLimit) return config.emailLogin.rateLimit;
+  let limit = fallbackLimits.get(config);
+  if (!limit) {
+    limit = createMemoryRateLimit();
+    fallbackLimits.set(config, limit);
+  }
+  return limit;
 }
 
 /**
@@ -106,15 +121,15 @@ export async function runDeviceStep(
   }
 
   if (code) {
+    // Every path, so a password holder cannot walk TOTP space at login.
     if (
-      limit &&
-      !(await limit(
+      !(await perUserCodeLimit(config)(
         `twoFa:code:user:${user.id}`,
         SECOND_STEP_CODES_PER_USER,
         SECOND_STEP_WINDOW_SEC
       ))
     ) {
-      throw new TRPCError({ code: 'TOO_MANY_REQUESTS', message: TOO_MANY_CODES });
+      throw new TRPCError({ code: 'TOO_MANY_REQUESTS', message: TOO_MANY_TRIES });
     }
 
     const valid = await verifyTwoFaChallenge(config, user, code);

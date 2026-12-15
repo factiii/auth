@@ -9,8 +9,13 @@ import { hashPassword } from '../src/utilities/password';
 const PASSWORD = 'a-long-password-1';
 
 // The 2FA reset procedures over a fake database holding one account with 2FA on.
-async function setup(opts: { status: string; emailVerification?: boolean }) {
-  const user = {
+async function setup(opts: {
+  status: string;
+  emailVerification?: boolean;
+  user?: Record<string, unknown> | null;
+  validCode?: boolean;
+}) {
+  const base = {
     id: 7,
     email: 'a@example.com',
     username: 'alice',
@@ -18,12 +23,13 @@ async function setup(opts: { status: string; emailVerification?: boolean }) {
     twoFaSecret: 'JBSWY3DPEHPK3PXP',
     emailVerificationStatus: opts.status,
   };
+  const user = opts.user === null ? null : { ...base, ...opts.user };
   const otpRow = { id: 3, userId: 7, code: 123456 };
   const database = {
     user: { findByEmailOrUsernameInsensitive: vi.fn(async () => user) },
     otp: {
       create: vi.fn(async () => otpRow),
-      findValidByUserAndCode: vi.fn(async () => otpRow),
+      findValidByUserAndCode: vi.fn(async () => (opts.validCode === false ? null : otpRow)),
       delete: vi.fn(async () => {}),
     },
   };
@@ -97,5 +103,74 @@ describe('twoFaResetVerify', () => {
       success: true,
     });
     expect(clearOnVerify).toHaveBeenCalledWith(7);
+  });
+});
+
+async function refusal(promise: Promise<unknown>) {
+  const err = (await promise.catch((e: unknown) => e)) as { code: string; message: string };
+  return { code: err.code, message: err.message };
+}
+
+describe('twoFaReset answers alike before the password matches', () => {
+  it('refuses a missing account, a wrong password, no password and 2FA off the same way', async () => {
+    const expected = { code: 'FORBIDDEN', message: 'Invalid credentials.' };
+    const cases = [
+      { user: null, password: PASSWORD },
+      { user: {}, password: 'wrong-password-1' },
+      { user: { password: null }, password: PASSWORD },
+      { user: { twoFaSecret: null }, password: PASSWORD },
+    ];
+    for (const { user, password } of cases) {
+      const { caller, sendOTPEmail } = await setup({ status: 'VERIFIED', user });
+      expect(await refusal(caller.twoFaReset({ username: 'alice', password }))).toEqual(expected);
+      expect(sendOTPEmail).not.toHaveBeenCalled();
+    }
+  });
+});
+
+describe('twoFaResetVerify', () => {
+  it('answers an unknown username and a wrong code the same way', async () => {
+    const unknown = await setup({ status: 'VERIFIED', user: null });
+    const wrong = await setup({ status: 'VERIFIED', validCode: false });
+    const a = await refusal(unknown.caller.twoFaResetVerify({ username: 'nobody', code: 123456 }));
+    const b = await refusal(wrong.caller.twoFaResetVerify({ username: 'alice', code: 654321 }));
+    expect(a).toEqual({ code: 'FORBIDDEN', message: 'Invalid or expired code.' });
+    expect(b).toEqual(a);
+  });
+
+  it('stops after 5 tries in the window, even for the right code', async () => {
+    const { caller, database, clearOnVerify } = await setup({ status: 'VERIFIED', validCode: false });
+    for (let i = 0; i < 5; i++) {
+      await expect(caller.twoFaResetVerify({ username: 'alice', code: 100000 + i })).rejects.toThrow(
+        'Invalid or expired code.'
+      );
+    }
+    database.otp.findValidByUserAndCode.mockResolvedValue({ id: 3, userId: 7, code: 123456 });
+    const err = await refusal(caller.twoFaResetVerify({ username: 'Alice ', code: 123456 }));
+    expect(err.code).toBe('TOO_MANY_REQUESTS');
+    expect(clearOnVerify).not.toHaveBeenCalled();
+  });
+
+  it("uses the app's own limiter when it has one", async () => {
+    const rateLimit = vi.fn(async () => false);
+    const clearOnVerify = vi.fn(async () => {});
+    // emailLogin needs more config than this test cares about, so the limiter is
+    // handed to the procedures directly.
+    const config = createAuthConfig({
+      database: { user: { findByEmailOrUsernameInsensitive: vi.fn() }, otp: {} },
+      secrets: { jwt: 'test-secret-key' },
+      features: { twoFa: true },
+    } as unknown as Parameters<typeof createAuthConfig>[0]) as ResolvedAuthConfig;
+    const t = initTRPC.context<TrpcContext>().create();
+    const procs = buildTwoFaResetProcedures(
+      { ...config, emailLogin: { rateLimit } } as unknown as ResolvedAuthConfig,
+      t.procedure as unknown as BaseProcedure,
+      clearOnVerify
+    );
+    const limited = t.createCallerFactory(t.router(procs))({} as TrpcContext);
+    const err = await refusal(limited.twoFaResetVerify({ username: 'alice', code: 123456 }));
+    expect(err.code).toBe('TOO_MANY_REQUESTS');
+    expect(rateLimit).toHaveBeenCalledWith('twoFa:resetVerify:alice', 5, 900);
+    expect(clearOnVerify).not.toHaveBeenCalled();
   });
 });

@@ -29,6 +29,25 @@ export async function comparePassword(password: string, hashedPassword: string):
   return bcrypt.compare(password, hashedPassword);
 }
 
+/** A hash nothing matches, made once, so a missing account still costs one bcrypt compare. */
+let dummyHash: Promise<string> | undefined;
+
+/**
+ * Compare against the account's hash, or against a throwaway one when there is
+ * no account or no password, so the answer takes as long either way and its
+ * timing cannot tell which accounts exist. False whenever `hashedPassword` is
+ * missing.
+ */
+export async function comparePasswordOrDummy(
+  password: string,
+  hashedPassword: string | null | undefined
+): Promise<boolean> {
+  if (hashedPassword) return comparePassword(password, hashedPassword);
+  dummyHash ??= hashPassword(`no-account-${Math.random()}`);
+  await comparePassword(password, await dummyHash);
+  return false;
+}
+
 /**
  * Check if a password meets minimum requirements
  * @param password - Password to validate

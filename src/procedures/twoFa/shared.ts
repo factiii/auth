@@ -9,10 +9,31 @@ import { TRPCError } from '@trpc/server';
 import { type BaseProcedure } from '../../types/trpc';
 import type { ResolvedAuthConfig } from '../../utilities/config';
 import { sameIdentifier } from '../../utilities/emailMatch';
-import { comparePassword } from '../../utilities/password';
+import { createMemoryRateLimit, TOO_MANY_TRIES } from '../../utilities/rateLimit';
+import { comparePasswordOrDummy } from '../../utilities/password';
 import { generateOtp } from '../../utilities/totp';
 import { twoFaResetSchema, twoFaResetVerifySchema } from '../../validators/twoFa.shared';
 import { isTwoFaEnabled } from './verifyChallenge';
+
+/** Wrong reset codes one account may try before it must wait out the window. */
+const RESET_CODE_TRIES = 5;
+/** The window those tries count over. */
+const RESET_CODE_WINDOW_SEC = 15 * 60;
+
+/**
+ * Every refusal before the password matched says the same thing with the same
+ * code, so the answer tells nobody whether the account exists, has 2FA on or
+ * signs in another way.
+ */
+const invalidCredentials = () =>
+  new TRPCError({ code: 'FORBIDDEN', message: 'Invalid credentials.' });
+
+/**
+ * Every refusal of a reset code says the same thing, so the answer tells
+ * nobody whether the username exists.
+ */
+const invalidCode = () =>
+  new TRPCError({ code: 'FORBIDDEN', message: 'Invalid or expired code.' });
 
 /** The lookup result only when its email or username is the identifier typed. */
 function matchesIdentifier<T extends { email?: string | null; username?: string | null }>(
@@ -66,6 +87,10 @@ export function buildTwoFaResetProcedures(
   procedure: BaseProcedure,
   clearOnVerify: (userId: number) => Promise<void>
 ) {
+  // The app's own limiter when it has one (shared across processes); otherwise
+  // a per-process counter, which still caps a brute force.
+  const rateLimit = config.emailLogin?.rateLimit ?? createMemoryRateLimit();
+
   const checkConfig = () => {
     if (!config.features.twoFa) {
       throw new TRPCError({ code: 'NOT_FOUND' });
@@ -81,20 +106,11 @@ export function buildTwoFaResetProcedures(
       username
     );
 
-    if (!user || !isTwoFaEnabled(config, user)) {
-      throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Invalid credentials.' });
-    }
-
-    if (!user.password) {
-      throw new TRPCError({
-        code: 'BAD_REQUEST',
-        message: 'Social login accounts cannot use 2FA reset.',
-      });
-    }
-
-    const isMatch = await comparePassword(password, user.password);
-    if (!isMatch) {
-      throw new TRPCError({ code: 'FORBIDDEN', message: 'Invalid credentials.' });
+    // One bcrypt compare on every path, so a missing account, one without a
+    // password and one without 2FA take as long to refuse as a wrong password.
+    const isMatch = await comparePasswordOrDummy(password, user?.password);
+    if (!user || !isMatch || !isTwoFaEnabled(config, user)) {
+      throw invalidCredentials();
     }
 
     // The reset OTP is delivered by email, so an account without one cannot use
@@ -124,19 +140,27 @@ export function buildTwoFaResetProcedures(
     checkConfig();
     const { code, username } = input;
 
+    // Counted by what was typed, before the lookup, so a name with no account
+    // is limited exactly like one with an account. The code is 6 digits; 5
+    // tries per 15 minutes makes guessing one before it expires hopeless.
+    const allowed = await rateLimit(
+      `twoFa:resetVerify:${username.trim().toLowerCase()}`,
+      RESET_CODE_TRIES,
+      RESET_CODE_WINDOW_SEC
+    );
+    if (!allowed) {
+      throw new TRPCError({ code: 'TOO_MANY_REQUESTS', message: TOO_MANY_TRIES });
+    }
+
     const user = matchesIdentifier(
       await config.database.user.findByEmailOrUsernameInsensitive(username),
       username
     );
 
-    if (!user) {
-      throw new TRPCError({ code: 'NOT_FOUND', message: 'User not found' });
-    }
+    const otp = user ? await config.database.otp.findValidByUserAndCode(user.id, code) : null;
 
-    const otp = await config.database.otp.findValidByUserAndCode(user.id, code);
-
-    if (!otp) {
-      throw new TRPCError({ code: 'FORBIDDEN', message: 'Invalid or expired OTP' });
+    if (!user || !otp) {
+      throw invalidCode();
     }
 
     // Checked after the code, so this answer needs the emailed code. A code

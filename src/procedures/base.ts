@@ -16,7 +16,7 @@ import {
   revokeDeviceSessionsForUser,
 } from '../utilities/issueCookies';
 import { createAuthToken } from '../utilities/jwt';
-import { comparePassword, hashPassword } from '../utilities/password';
+import { comparePassword, comparePasswordOrDummy, hashPassword } from '../utilities/password';
 import type { EmailLoginAppConfig, UsernameMode } from '../types/config';
 import type { ExtendedSignupHookInput, SchemaExtensions } from '../types/hooks';
 import {
@@ -197,7 +197,14 @@ export class BaseProcedureFactory<
           ? found
           : null;
 
-      if (!user) {
+      // The password is checked before anything about the account is said, and
+      // every failure before it answers alike: a missing account, a wrong
+      // password and an account that signs in another way (Google, Apple, a
+      // passkey, email) all get "Invalid credentials.", in about the same time
+      // (comparePasswordOrDummy). Otherwise anyone could type an address and
+      // learn whether it has an account, how it signs in, or that it is banned.
+      const isMatch = await comparePasswordOrDummy(password, user?.password);
+      if (!user || !isMatch) {
         throw new TRPCError({
           code: 'FORBIDDEN',
           message: 'Invalid credentials.',
@@ -215,35 +222,6 @@ export class BaseProcedureFactory<
         throw new TRPCError({
           code: 'FORBIDDEN',
           message: 'Your account has been banned.',
-        });
-      }
-
-      if (!user.password) {
-        // Passwordless account — tell the user exactly which method to use.
-        const providers = this.config.oauthAccounts
-          ? await this.config.oauthAccounts.list(user.id)
-          : [];
-        if (providers.length > 0) {
-          const names = providers.map((p) => (p === 'GOOGLE' ? 'Google' : 'Apple')).join(' or ');
-          throw new TRPCError({
-            code: 'FORBIDDEN',
-            message: `This account uses ${names} sign-in. Please continue with ${names}.`,
-          });
-        }
-        const hasPasskey = this.config.passkey ? await this.config.passkey.has(user.id) : false;
-        throw new TRPCError({
-          code: 'FORBIDDEN',
-          message: hasPasskey
-            ? 'This account uses a passkey. Please sign in with your passkey.'
-            : 'This account has no password. Please sign in with the method you used to sign up.',
-        });
-      }
-
-      const isMatch = await comparePassword(password, user.password);
-      if (!isMatch) {
-        throw new TRPCError({
-          code: 'FORBIDDEN',
-          message: 'Invalid credentials.',
         });
       }
 

@@ -5,6 +5,7 @@ import type { OAuthAccountAdapter } from '../adapters/oauthAccount';
 import type { PasskeyAdapter } from '../adapters/passkey';
 import { type CookieSettings } from '../types';
 import type { OAuthKeys } from '../utilities/oauth';
+import type { RateLimit } from '../utilities/rateLimit';
 import { type AuthHooks, type SchemaExtensions } from './hooks';
 import type { WebAuthnConfig } from './passkey';
 
@@ -264,7 +265,7 @@ export interface EmailLoginConfig {
    * last `windowSec` seconds. The package calls it for requests per email, requests
    * per IP, and verifies per IP.
    */
-  rateLimit: (key: string, max: number, windowSec: number) => Promise<boolean>;
+  rateLimit: RateLimit;
   /** How long an attempt lives. Default 15 minutes. */
   ttlMs?: number;
   /**
