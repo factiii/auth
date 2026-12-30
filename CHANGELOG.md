@@ -1,5 +1,11 @@
 # @factiii/auth
 
+## 1.1.2
+
+### Patch Changes
+
+- 1bcf32d: README: badges and a feature overview at the top, so the npm page says what the package covers. No code change.
+
 ## 1.1.1
 
 ### Patch Changes
