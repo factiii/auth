@@ -1,6 +1,23 @@
 # @factiii/auth
 
-Drop-in authentication for tRPC. JWT sessions, OAuth, 2FA—all type-safe.
+[![npm version](https://img.shields.io/npm/v/@factiii/auth)](https://www.npmjs.com/package/@factiii/auth)
+[![npm downloads](https://img.shields.io/npm/dm/@factiii/auth)](https://www.npmjs.com/package/@factiii/auth)
+[![release](https://github.com/factiii/auth/actions/workflows/release.yml/badge.svg)](https://github.com/factiii/auth/actions/workflows/release.yml)
+[![types](https://img.shields.io/npm/types/@factiii/auth)](https://www.npmjs.com/package/@factiii/auth)
+[![license](https://img.shields.io/npm/l/@factiii/auth)](LICENSE)
+
+Drop-in authentication for [tRPC](https://trpc.io). One router gives you sign-up, sign-in, sessions, OAuth, passkeys and 2FA, typed from the database to the client.
+
+- **Sessions:** rolling-window JWT in an `HttpOnly` cookie, with a signed client cookie the browser can read as a "signed in?" hint
+- **Passwords:** bcrypt, reset links that are single-use and revoke every session, email verification
+- **OAuth:** Google and Apple sign-in, with linking and unlinking on one account
+- **Passkeys:** WebAuthn registration and sign-in through `@simplewebauthn/server`
+- **2FA:** TOTP for authenticator apps, with an emailed recovery code
+- **Email sign-in:** one email with a link and a 6-digit code, rate-limited, with the same answer for every address
+- **Your database:** Prisma and Drizzle adapters, and reference Prisma schemas in the package
+- **Hardened by default:** HS256 pinned on verify, constant-time comparisons, capped code attempts, and no answer that says whether an account exists. The audit notes are in [`.specs/audit.md`](.specs/audit.md)
+
+It runs in production at [factiii.com](https://factiii.com).
 
 ## Install
 
