@@ -6,7 +6,7 @@ This file describes the current state only: delete a row when its override goes.
 
 **An override is the last resort.** Bump the parent first. Most findings are a direct dependency that is behind, and raising it retires the override.
 
-Last pass: **2026-12-15**. Findings: 9 → **0**. `pnpm audit --prod`: clean. eslint 10 and two jest-only overrides cleared the parked findings; tsup 9 retired the esbuild override. CI fails on any finding, and Dependabot opens weekly update PRs.
+Last pass: **2026-12-29**, the first in this repository. With every override removed and each range updated: 2 findings, both high and both dev-only (`effect`, `mysql2`, through the Prisma CLI). No Prisma 7 release fixes either, so both overrides stay: 2 → **0**. `pnpm audit --prod`: clean. By hand: `verifyTotp` compared codes with `===` and returned at the first match; it now compares every step with `crypto.timingSafeEqual`. CI fails on any finding, and Dependabot opens weekly update PRs.
 
 ## Process
 
@@ -35,7 +35,7 @@ Full pass:
 | Package | Floor | Source chain | Why it can't float | Exposure | Remove when |
 |---|---|---|---|---|---|
 | `@prisma/config>effect` | `^3.22.4` | auth (dev) → `prisma` → `@prisma/config` → effect | `@prisma/config@7.10.1` pins `effect` **exactly** at `3.20.0`. `<=3.22.0` has a ReDoS in `Schema.TemplateLiteral` (GHSA-7589-6fvf-x4pw, high). Same major. The factiii app carries the same override. | Dev: the Prisma CLI reads only our schema files | A Prisma release pins `effect >=3.22.1` |
-| `prisma>mysql2` | `^3.25.0` | auth (dev) → `prisma` → mysql2 | `prisma@7.10.1` pins `mysql2` **exactly** at `3.24.4`. `<=3.24.6` allows SQL injection when the server runs in `NO_BACKSLASH_ESCAPES` mode (GHSA-f763-mv98-7rv9, high). Same major. The runner carries the same override. | Dev: the Prisma CLI; auth's tests and e2e use Postgres and never open a MySQL connection | A Prisma release pins `mysql2 >=3.25.0` |
+| `prisma>mysql2` | `^3.25.0` | auth (dev) → `prisma` → mysql2 | `prisma@7.10.1` pins `mysql2` **exactly** at `3.24.4`. `<=3.24.6` allows SQL injection when the server runs in `NO_BACKSLASH_ESCAPES` mode (GHSA-f763-mv98-7rv9, high). Same major. The runner carries the same override. | Dev: the Prisma CLI; auth's tests and e2e use Postgres and never open a MySQL connection | A Prisma 7 release pins `mysql2 >=3.25.0`, or auth moves to Prisma 8 (`8.0.1` pins `3.26.1`; a major, and it still pins `effect 3.20.0`) |
 
 ## Direct dependency floors
 
@@ -76,7 +76,7 @@ What apps using these packages need to know. The factiii app is the main one.
 The security properties of `@factiii/auth`. Changes to any of these need a review and a test. An audit checks each one still holds.
 
 - **JWT**: `verify` pins `algorithms: ['HS256']` (`src/utilities/jwt.ts`), so no `none` and no algorithm confusion. The secret comes from config, never a default.
-- **Secret comparisons** (OTPs, codes, signed cookies) use `crypto.timingSafeEqual`, never `===`.
+- **Secret comparisons** (OTPs, codes, signed cookies) use `crypto.timingSafeEqual`, never `===`. This includes TOTP codes (`verifyTotp` in `src/utilities/totp.ts`), which also checks every step without an early return. To check: `grep -rnE "(code|otp|secret|signature|hash)[A-Za-z]* *(===|!==)" src`.
 - **Passwords**: bcryptjs, 10 rounds by default (`src/utilities/password.ts`). Don't lower it.
 - **TOTP**: SHA1, 6 digits, 30 s, ±1 step. New secrets are 160 bits (32 Base32 characters). Older 80-bit (16-character) secrets must keep verifying, because users' authenticator apps hold them. The otpauth URL sets no `algorithm`/`digits`/`period`, so apps use those defaults. `tests/totpCompat.test.ts` (PR #50) holds this against an independent RFC 6238 implementation. Any change to `src/utilities/totp.ts` or to `totp-generator` must keep it passing.
 - **2FA recovery**: the emailed 2FA reset stays (Jon's call: don't lock people out). `twoFaReset` needs the password and sends a 6-digit code to the account's email, valid for `tokenSettings.otpValidityMs` (15 min). Since 1.0.2, both steps refuse an account whose email isn't confirmed when `features.emailVerification` is on (a password reset confirms it). `twoFaResetVerify` allows 5 tries per username per 15 minutes (since 1.1.0). Don't add a path that skips the password or the email.
@@ -84,7 +84,7 @@ The security properties of `@factiii/auth`. Changes to any of these need a revie
 - **Cookies**: the auth cookie is `HttpOnly` with explicit `SameSite`. The client cookie is not HttpOnly and holds no secret, only HMAC-signed metadata. Apps must set `cookieSettings.domain`.
 - **Answers that leak accounts**: password reset and email sign-in give one answer for every address (PR #48). Since 1.1.0, `login` and `twoFaReset` check the password before anything else and answer `FORBIDDEN "Invalid credentials."` for a missing account, a wrong password and an account that signs in another way, with a bcrypt compare on every path (`comparePasswordOrDummy`) so the timing matches. "Banned" and "deactivated" come only after the right password. `twoFaResetVerify` answers an unknown username and a wrong code alike. `tests/loginEnumeration.test.ts` and `tests/twoFaReset.test.ts` hold this. Any new unauthenticated procedure must give one answer.
 - **Code guessing**: every code an unauthenticated caller can try is capped. Email sign-in has its own limits; the login 2FA step allows 10 codes per account per 15 minutes on every path, password login included (`twoFa/deviceStep.ts`); the 2FA reset code allows 5. They count through `emailLogin.rateLimit` when the app gives one; otherwise in the server process (`utilities/memoryRateLimit.ts`), which caps each process separately. An app running several processes should pass its shared limiter. Any new code check needs a cap.
-- **Automatic watch.** CI runs `pnpm audit` on every PR, and any finding fails it. `.github/dependabot.yml` opens weekly PRs for npm and GitHub Actions. A Dependabot PR to a dependency the packages ship needs a changeset before it releases anything.
+- **Automatic watch.** CI runs `pnpm audit` on every PR, and any finding fails it. `.github/dependabot.yml` opens weekly PRs for npm and GitHub Actions. Dependabot alerts and security updates, secret scanning with push protection, and private vulnerability reporting are on (`gh api repos/factiii/auth` → `security_and_analysis`). `main` and release tags cannot be force-pushed or deleted (repository rulesets). `main` does not require a pull request, because the release workflow pushes the version commit itself and GitHub Actions cannot be given a ruleset bypass. A Dependabot PR to a dependency the packages ship needs a changeset before it releases anything.
 
 ## Open findings
 
@@ -92,5 +92,4 @@ Found in an audit and not fixed yet. Each needs a decision and its own PR. Delet
 
 | Found | Where | Finding | Suggested fix |
 |---|---|---|---|
-| 2026-12-15 | repo settings | Dependabot **security alerts** and security updates are off, and so is secret scanning (`gh api repos/factiii/auth` → `security_and_analysis`). The weekly version PRs work without them, but an advisory against a version we hold raises nothing until the next PR's CI. | Turn on Dependabot alerts and security updates, and secret scanning with push protection, in the repo's Settings → Code security. |
 | 2026-12-15 | `src/procedures/twoFa/deviceStep.ts`, `twoFa/shared.ts` | The in-process fallback limiter counts per process. factiii runs an API process with a standby, so without a shared limiter the effective cap is per process. factiii is covered wherever email sign-in is on (production sets `EMAIL_LOGIN_PEPPER`): it passes its Redis limiter as `emailLogin.rateLimit`. A factiii environment without the pepper falls back to the per-process count. | None needed for factiii. Other apps: configure `emailLogin.rateLimit`, or add a top-level `rateLimit` option if an app without email sign-in needs a shared one. |
