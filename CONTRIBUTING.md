@@ -3,10 +3,9 @@
 ## Quick Start
 
 ```bash
-git clone https://github.com/factiii/stack.git
-cd stack
+git clone https://github.com/factiii/auth.git
+cd auth
 pnpm install
-cd packages/auth
 ./start.sh
 ```
 

@@ -1,0 +1,18 @@
+# Weekly dependency PRs, so a fixed advisory reaches us without someone
+# remembering to run the audit. Each PR runs CI, including `pnpm audit`.
+# See .specs/audit.md for the overrides and parked findings these interact with.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      # One PR for every minor and patch bump; majors come one at a time.
+      minor-and-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
