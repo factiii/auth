@@ -1,19 +1,26 @@
 # @factiii/auth
 
+## 1.1.1
+
+### Patch Changes
+
+- 407ff24: `@factiii/auth` now has its own repository, github.com/factiii/auth. It used to live in `packages/auth` of factiii/stack. No code changed: this release updates the repository, homepage and issue links on npm, and is the first one published from the new repository.
+
 ## 1.1.0
 
 ### Minor Changes
 
 - 37e31e3: A signed-in request still in flight at sign-out can answer after it and write the readable client cookie back, so the browser read a signed-in visitor until its next call returned 401. Sign-out can't stop that response, so it now leaves a marker instead:
-  
+
   - The client cookie payload carries `issuedAt` (ms), stamped by `setAuthCookies` and `setClientCookie`.
   - `clearAuthCookies` also writes `<clientToken>-out=<ms>`, readable, on the client cookie's domain, for the cookie's `maxAge`.
   - `readClientSession` / `hasClientSession` (`@factiii/auth/browser`) ignore a client cookie issued before that marker. A cookie without `issuedAt` (written by an older version) beside a marker reads as signed out; with no marker, nothing changes.
   - New exports: `signedOutCookieName` (server and browser), and `readSignedOutAt` / `isIssuedAfterSignOut` (browser) for apps that read the client cookie themselves.
-  
+
   Apps that re-scope auth cookies by name (for example to a second domain) must re-scope `<clientToken>-out` too.
+
 - 1d39d92: Sign-in and 2FA recovery no longer tell a stranger anything about an account, and every code check has a cap.
-  
+
   - `login` checks the password before saying anything about the account. A missing account, a wrong password and an account that signs in another way (Google, Apple, a passkey, email) all get `FORBIDDEN` "Invalid credentials.", in about the same time. "Your account has been banned." / "deactivated." now come only after the right password. The old "This account uses Google sign-in…" and passkey hints are gone, because they named how a stranger's account signs in.
   - `twoFaReset` answers a missing account, a wrong password, an account with no password and one without 2FA the same way (`FORBIDDEN` "Invalid credentials."). It used to answer `UNAUTHORIZED` for some and `BAD_REQUEST` "Social login accounts cannot use 2FA reset." for others.
   - `twoFaResetVerify` allows 5 tries per username per 15 minutes, then answers `TOO_MANY_REQUESTS`. An unknown username and a wrong code both get `FORBIDDEN` "Invalid or expired code." (was `NOT_FOUND` "User not found" and "Invalid or expired OTP").
@@ -43,7 +50,7 @@
 ### Patch Changes
 
 - 7a9c851: Two account-recovery hardenings:
-  
+
   - New TOTP secrets are 160 bits (32 Base32 characters), the key size RFC 4226 recommends, up from 80 bits (16). `generateTotpSecret()` defaults to 32; existing 16-character secrets keep verifying.
   - Using a password-reset link marks the account's email confirmed (`emailVerificationStatus: 'VERIFIED'`, `otpForEmailVerification` cleared), since the link only goes to that inbox. `hooks.onEmailVerified` fires when the address was not already confirmed.
 
@@ -52,7 +59,7 @@
 ### Patch Changes
 
 - e247372: A password reset requested for an account with no password now sends an email sign-in (link and code) when the request names an app with email sign-in, instead of refusing. The sign-in goes through the same path as `auth.emailLogin.request`, so it shares its rate limits and single open attempt.
-  
+
   `sendPasswordResetEmail` now gives one answer for every address — `{ message: 'If an account exists with that email, we sent a link.' }` — padded to the email sign-in response floor. It no longer returns different messages or errors for an address with no account, an account with no password, or an account with no email, and a reset email the provider rejects is logged instead of thrown. An unknown `app` key is still refused with `Unknown app.`
 
 ## 0.21.0
@@ -60,7 +67,7 @@
 ### Minor Changes
 
 - 989a431: Email sign-in with a link and a code, and one 2FA gate for every sign-in path
-  
+
   `auth.emailLogin.request`, `verifyLink` and `verifyCode`, behind
   `features.emailLogin`. One email carries a sign-in link and a 6-digit code for the
   same attempt. `request` returns `{ sent: true }` with the same timing whether or
@@ -78,7 +85,7 @@
   link host and brand, so no URL ever comes from the client. Needs the new
   `EmailLoginAttempt` model, `emailLogin.pepper`, `emailLogin.rateLimit`, and
   `emailService.sendLoginEmail`; `createAuthConfig` refuses to start without them.
-  
+
   The 2FA check now runs at every place a session is minted, not only password
   login. A magic link or an OAuth sign-in into an account with 2FA on used to go
   straight through; both now return `pendingLogin` or `requires2FA` exactly as
@@ -88,7 +95,7 @@
   `emailLogin.rateLimit`, an account accepts ten second-step codes per 15 minutes
   across every IP, five wrong codes spend the email attempt or magic link they came
   with, and two requests racing on one link or attempt push a device once.
-  
+
   New `hooks.beforeSessionMint(userId, { firstFactor, ip })` runs at every mint site
   — password, email sign-in, magic link, OAuth (before a provider is linked to an
   existing account) and passkey — before the second step and any side effect.
@@ -96,26 +103,26 @@
   password login; move them here (for example, refusing a DELETED account past its
   grace window). The package itself now refuses DEACTIVATED and BANNED accounts on
   every path, including magic link and passkey, which did not check.
-  
+
   Case-insensitive user lookups are exact. The Prisma adapter's `mode:
-  'insensitive'` `equals` is an ILIKE on Postgres, where `_` and `%` are wildcards,
+'insensitive'` `equals` is an ILIKE on Postgres, where `_` and `%` are wildcards,
   so a lookup for `j_hn@outlook.com` could return `john@outlook.com` — and OAuth
   attach-by-email, email sign-in and password reset act on that result. Lookups now
   escape the wildcards and keep only a row with the same identifier, and those
   paths re-check the address before acting on it.
-  
+
   `verifyMagicLink` is single-use atomically: two requests racing on one link can
   no longer both sign in. Adapters gain `magicLink.consume`; one written before it
   keeps the old read-then-mark behaviour.
-  
+
   `sendPasswordResetEmail` takes an optional `app` key and passes the app's reset
   URL to the email service, so each product's reset link opens on its own site.
-  
+
   `auth.emailLogin.peekLink({ token })` returns `{ valid: true, maskedEmail }` for an
   open link (`a•••@example.com`, from the exported `maskEmail`), or `{ valid: false }`,
   so a confirm page can name the address before anyone signs in. It is a mutation,
   so a link pre-fetch never calls it; it spends nothing and is limited per IP.
-  
+
   Accounts created by email sign-in or OAuth try a fresh generated username when the
   one they drew is taken, up to five times, instead of failing. Only an email
   violation still counts as a lost race for the same inbox. The default
@@ -134,14 +141,14 @@
 
 - 1dadcc2: Stop a revoked session's 2FA secret from answering the login challenge, and
   carry the live one onto the session that replaces it
-  
+
   In device mode the TOTP secret lives on `Session.twoFaSecret`, but it belongs to
   the phone rather than to any one session of it. `findTwoFaSecretsByUserId` did
   not filter revoked rows, so a secret from a device the user had deliberately
   revoked — an old phone, a sold one, "log out everywhere" after a compromise —
   still passed the 2FA challenge. Revoking a device did not revoke its second
   factor. Present in every 0.x.
-  
+
   The filter alone would have turned that leak into a lockout, because nothing
   carried the secret across a session replacement: `revokeDeviceSessionsForUser`
   retires the session this device already held on every ordinary sign-in, so
@@ -150,7 +157,7 @@
   are one change. `carryDeviceTwoFaSecret` moves the secret onto the replacement
   in the password, OAuth and magic-link paths, and only then does the adapter
   query — both the Prisma and Drizzle implementations — filter `revokedAt`.
-  
+
   It **moves** the secret rather than copying it, which the schema requires:
   `Session.twoFaSecret` is `@unique`, so the donor and the recipient cannot hold
   the same string even for the length of a transaction. `DeviceAuthAdapter` gains
@@ -160,22 +167,23 @@
   written against an earlier version still satisfies the interface; without it the
   carry falls back to a clear-then-set pair, which is not atomic but fails in the
   recoverable direction.
-  
+
   The carry is best-effort and never throws: losing a cached second factor is
   recoverable, since the vault can mint a new one, while failing here would reject
   a sign-in whose credentials have already been accepted. It does report a failure
   rather than swallowing it. It is a no-op in standard mode, where the secret is on
   the user row and no session replacement can touch it.
-  
+
   This also fixes an existing failure: a consumer that already filtered revoked
   rows on its own approval path found no secret at all after a re-login, so
   push approvals failed until the vault happened to re-materialize one.
+
 - aa53b2c: Only attach an OAuth sign-in to an existing account by an email that was proven
-  
+
   `oAuthLogin` attaches a new Google or Apple identity to an existing passwordless
   account whose email matches the provider's. Two things let that attach land on
   the wrong account.
-  
+
   The email could come from the client. When Apple's signed token carried no
   email claim, the verifier fell back to `user.email` from the request, so anyone
   holding a valid Apple token for their own Apple ID could name another person's
@@ -185,7 +193,7 @@
   verified. A token with no trusted email still verifies — an identity already
   linked by its subject keeps signing in — but it can no longer attach or create.
   `OAuthResult.email` is now optional to say so.
-  
+
   And the account's own email did not have to be proven. A consumer that lets a
   user store an unclaimed address unverified is open to pre-hijacking: register a
   passwordless account under a victim's address, and the victim's first genuine
@@ -200,13 +208,13 @@
 ### Patch Changes
 
 - 5587241: Make `usernameMode` change the signup types, not just the runtime schema
-  
+
   `features.usernameMode` picked the signup schema at runtime from 0.20.0 on, but
   the types were pinned to the username-required base whatever the mode said. A
   consumer on `usernameMode: 'optional'` — the documented default — could not call
   `register` without passing the username it had explicitly opted out of
   collecting.
-  
+
   `createSchemas`, `createAuthRouter` and the router types now carry the mode as a
   type parameter inferred from the config, so `register`'s input matches what the
   schema actually validates: username optional under `'optional'`, required under
