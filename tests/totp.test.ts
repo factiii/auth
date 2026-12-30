@@ -67,6 +67,13 @@ describe('generateTotpCode / verifyTotp', () => {
     expect(await verifyTotp('000000', secret)).toBe(false);
   });
 
+  it('rejects a code of the wrong length without throwing', async () => {
+    const secret = generateTotpSecret();
+    expect(await verifyTotp('', secret)).toBe(false);
+    expect(await verifyTotp('12345', secret)).toBe(false);
+    expect(await verifyTotp('1234567', secret)).toBe(false);
+  });
+
   it('strips whitespace from code before verifying', async () => {
     const secret = generateTotpSecret();
     const code = await generateTotpCode(secret);

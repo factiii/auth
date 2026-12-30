@@ -70,13 +70,21 @@ export async function verifyTotp(code: string, secret: string, window = 1) {
   // fails every attempt, which is indistinguishable from a wrong code. The
   // tradeoff is 2*window+1 codes valid at once, so callers must rate-limit
   // attempts (RFC 6238 §5.2 requires throttling).
+  //
+  // Every step is generated and compared in constant time, with no early
+  // return: how long this takes must not say which step matched, or how
+  // many leading digits of a wrong code were right.
+  const candidate = Buffer.from(normalizedCode);
+  let valid = false;
   for (let step = -steps; step <= steps; step++) {
     const { otp } = await TOTP.generate(cleanSecret, {
       timestamp: Date.now() + step * TOTP_PERIOD_MS,
     });
-    if (otp === normalizedCode) return true;
+    const expected = Buffer.from(otp);
+    if (candidate.length === expected.length && crypto.timingSafeEqual(candidate, expected))
+      valid = true;
   }
-  return false;
+  return valid;
 }
 
 /**
