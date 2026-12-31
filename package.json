@@ -90,6 +90,7 @@
     "e2e:db:up": "docker compose -f e2e/docker-compose.yml up -d --wait && prisma generate --schema=e2e/server/schema.prisma --config=e2e/server/prisma.config.ts && prisma migrate reset --schema=e2e/server/schema.prisma --config=e2e/server/prisma.config.ts --force",
     "e2e:db:down": "docker compose -f e2e/docker-compose.yml down",
     "typecheck": "tsc --noEmit",
+    "typecheck:e2e": "tsc -p e2e/app/tsconfig.json --noEmit && tsc -p e2e/tsconfig.json",
     "changeset": "changeset",
     "version-packages": "changeset version",
     "release": "pnpm build && changeset publish"

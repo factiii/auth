@@ -6,10 +6,12 @@ import type { AppRouter } from '../../../server/trpc';
 type RouterOutputs = inferRouterOutputs<AppRouter>;
 type LoginResult = RouterOutputs['auth']['login'];
 
+// email and username are null on accounts that have none (the library allows
+// both: a username is optional, and an email-less sign-in exists).
 interface User {
   id: number;
-  email: string;
-  username: string;
+  email: string | null;
+  username: string | null;
   twoFaEnabled: boolean;
 }
 
@@ -24,15 +26,11 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
-function hasAccessToken(): boolean {
-  return document.cookie.includes('auth-token=');
-}
-
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  const initializeUser = (userData: { id: number; email: string; username: string; twoFaEnabled?: boolean }) => {
+  const initializeUser = (userData: Omit<User, 'twoFaEnabled'> & { twoFaEnabled?: boolean }) => {
     setUser({
       id: userData.id,
       email: userData.email,

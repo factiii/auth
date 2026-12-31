@@ -1,11 +1,10 @@
 import { useReducer } from 'react';
+import type { inferRouterOutputs } from '@trpc/server';
 import { trpc, getErrorMessage } from '../trpc';
+import type { AppRouter } from '../../../server/trpc';
 
-export interface VerificationStatus {
-  email: string;
-  isVerified: boolean;
-  status: 'VERIFIED' | 'UNVERIFIED' | 'PENDING';
-}
+// What `auth.getVerificationStatus` answers, so the two cannot drift apart.
+export type VerificationStatus = inferRouterOutputs<AppRouter>['auth']['getVerificationStatus'];
 
 interface VerificationBannerState {
   sending: boolean;
