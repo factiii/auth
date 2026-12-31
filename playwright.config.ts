@@ -1,5 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
+import { API_URL, APP_URL } from './e2e/ports';
+
 export default defineConfig({
   testDir: './e2e/tests',
   fullyParallel: false,
@@ -7,7 +9,7 @@ export default defineConfig({
   workers: 1,
   reporter: 'html',
   use: {
-    baseURL: 'http://localhost:3456',
+    baseURL: APP_URL,
     trace: 'on-first-retry',
   },
   projects: [
@@ -24,14 +26,14 @@ export default defineConfig({
   webServer: [
     {
       command: 'pnpm tsx e2e/server/index.ts',
-      url: 'http://localhost:3457',
+      url: API_URL,
       timeout: 60000,
       stdout: 'pipe',
       stderr: 'pipe',
     },
     {
       command: 'pnpm vite --config e2e/app/vite.config.ts',
-      url: 'http://localhost:3456',
+      url: APP_URL,
       timeout: 60000,
       stdout: 'pipe',
       stderr: 'pipe',

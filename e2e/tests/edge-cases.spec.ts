@@ -277,6 +277,6 @@ test.describe('Input Validation', () => {
     await page.click('#submit-btn');
 
     await expect(page.getByTestId('error')).toBeVisible();
-    await expect(page.getByTestId('error')).toContainText('6 characters');
+    await expect(page.getByTestId('error')).toContainText('8 characters');
   });
 });

@@ -88,7 +88,7 @@ test.describe('Signup', () => {
     await page.click('#submit-btn');
 
     await expect(page.getByTestId('error')).toBeVisible();
-    await expect(page.getByTestId('error')).toContainText('at least 6 characters');
+    await expect(page.getByTestId('error')).toContainText('at least 8 characters');
   });
 
   test('should validate username format', async ({ page }) => {

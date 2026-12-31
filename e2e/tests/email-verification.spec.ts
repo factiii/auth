@@ -1,5 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 
+import { API_URL } from '../ports';
+
 test.describe('Email Verification', () => {
   const createUserAndLogin = async (page: Page, timestamp: number) => {
     const rand = Math.random().toString(36).slice(2, 8);
@@ -117,7 +119,7 @@ test.describe('Email Verification', () => {
 
     // Fetch the verification code from test endpoint
     const tokenResponse = await request.get(
-      `http://localhost:3457/test/tokens?email=${encodeURIComponent(email)}&type=verification`
+      `${API_URL}/test/tokens?email=${encodeURIComponent(email)}&type=verification`
     );
     const { token: verificationCode } = await tokenResponse.json();
     expect(verificationCode).toBeTruthy();
@@ -141,7 +143,7 @@ test.describe('Email Verification', () => {
 
     // Fetch and enter the correct code
     const tokenResponse = await request.get(
-      `http://localhost:3457/test/tokens?email=${encodeURIComponent(email)}&type=verification`
+      `${API_URL}/test/tokens?email=${encodeURIComponent(email)}&type=verification`
     );
     const { token: verificationCode } = await tokenResponse.json();
     await banner.locator('#verificationCode').fill(verificationCode);
