@@ -68,6 +68,7 @@ export const defaultFeatures: AuthFeatures = {
   otpLogin: true,
   magicLink: false,
   emailLogin: false,
+  oauthProvider: false,
 };
 
 /** Resolved magic link config with defaults applied. */
@@ -106,6 +107,7 @@ export type ResolvedAuthConfig = Required<
     | 'deviceAuth'
     | 'passkey'
     | 'oauthAccounts'
+    | 'oauthProvider'
     | 'maxAccounts'
     | 'webauthn'
   >
@@ -203,6 +205,25 @@ export function createAuthConfig(config: AuthConfig): ResolvedAuthConfig {
         'Pass `deviceAuth: createPrismaDeviceAdapter(prisma)` (or the drizzle equivalent) ' +
         'on AuthConfig, or switch to features.twoFaMode: "standard".'
     );
+  }
+
+  // Fail fast: an OAuth provider with no storage, no consent page or no scopes
+  // cannot answer a single request.
+  if (features.oauthProvider) {
+    const refuse = (what: string) =>
+      new Error(`@factiii/auth: features.oauthProvider is on, but ${what}.`);
+    const settings = config.oauthProvider;
+    if (!settings) throw refuse('no `oauthProvider` config was provided');
+    if (!settings.adapter) throw refuse('no `oauthProvider.adapter` was provided');
+    if (typeof settings.consentUrl !== 'function') {
+      throw refuse('`oauthProvider.consentUrl` is not a function');
+    }
+    const scopes = Object.keys(settings.scopes ?? {});
+    if (scopes.length === 0) throw refuse('`oauthProvider.scopes` lists no scope');
+    const bad = scopes.find((scope) => !/^[\x21\x23-\x5B\x5D-\x7E]+$/.test(scope));
+    if (bad !== undefined) {
+      throw refuse(`\`oauthProvider.scopes\` has a scope name OAuth does not allow: "${bad}"`);
+    }
   }
 
   // Fail fast too: resolved against the consumer's own emailService, not the

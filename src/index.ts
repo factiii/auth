@@ -6,6 +6,7 @@ export type {
   AuthFeatures,
   EmailLoginAppConfig,
   EmailLoginConfig,
+  OAuthProviderConfig,
   SchemaExtensions,
   TokenSettings,
   TwoFaMode,
@@ -60,6 +61,16 @@ export type {
 export type { DeviceAuthAdapter, SessionWithDevice } from './adapters/deviceAuth';
 export type { PasskeyAdapter } from './adapters/passkey';
 export type { OAuthAccountAdapter } from './adapters/oauthAccount';
+export type {
+  OAuthClientChanges,
+  OAuthClientRecord,
+  OAuthCodeRecord,
+  OAuthGrantFilter,
+  OAuthProviderAdapter,
+  OAuthRequestRecord,
+  OAuthTokenRecord,
+} from './adapters/oauthProvider';
+export { createPrismaOAuthProviderAdapter } from './adapters/prismaOAuthProvider';
 export { createPrismaAdapter, createPrismaDeviceAdapter } from './adapters/prismaAdapter';
 export type { PrismaPasskeyAdapterOptions } from './adapters/prismaMultiMethod';
 export {
