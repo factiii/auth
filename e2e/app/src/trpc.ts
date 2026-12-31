@@ -120,7 +120,8 @@ export function getErrorMessage(error: unknown): string {
     // Check for zod validation errors
     const zodError = error.data?.zodError;
     if (zodError) {
-      const fieldErrors = zodError.fieldErrors;
+      // The server types this as an open object; it is field name -> messages.
+      const fieldErrors = zodError.fieldErrors as Record<string, string[] | undefined> | undefined;
       if (fieldErrors) {
         const firstField = Object.keys(fieldErrors)[0];
         if (firstField && fieldErrors[firstField]?.length) {

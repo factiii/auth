@@ -1,0 +1,18 @@
+{
+  // Type-checks what the root tsconfig (src only) and e2e/app/tsconfig.json
+  // (the demo app) leave out: the e2e server, the seed, the Playwright specs
+  // and their config. Run by `pnpm typecheck:e2e`.
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM"],
+    "noEmit": true,
+    "skipLibCheck": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "types": ["node"]
+  },
+  "include": ["tests", "server", "seed.ts", "ports.ts", "../playwright.config.ts"]
+}
