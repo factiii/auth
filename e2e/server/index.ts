@@ -3,10 +3,11 @@ import type { CreateHTTPContextOptions } from '@trpc/server/adapters/standalone'
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
-import { createAuthRouter, type EmailAdapter } from '../../src';
+import { createAuthRouter, createPrismaOAuthProviderAdapter, type EmailAdapter } from '../../src';
+import { createOAuthProvider } from '../../src/oauth-provider';
 import type { TrpcContext } from '../../src/types/trpc';
 
-import { API_PORT, API_URL, DATABASE_URL } from '../ports';
+import { API_PORT, API_URL, APP_URL, DATABASE_URL } from '../ports';
 
 // Store tokens for testing - allows tests to retrieve tokens sent via email
 const testTokenStore: {
@@ -67,7 +68,8 @@ const createContext = ({ req, res }: CreateHTTPContextOptions): TrpcContext => (
   const prisma = new PrismaClient({ adapter });
 
 
-  const { router: authRouter, t, authProcedure } = createAuthRouter({
+  // One config for the tRPC router and the OAuth provider's HTTP endpoints.
+  const authConfig: Parameters<typeof createAuthRouter>[0] = {
     prisma: prisma,
     secrets: {
       jwt: 'test-jwt-secret-for-e2e-testing-only',
@@ -78,6 +80,20 @@ const createContext = ({ req, res }: CreateHTTPContextOptions): TrpcContext => (
       // No deviceAuth needed.
       biometric: false,
       emailVerification: true,
+      // This app as an OAuth 2.0 provider: e2e/tests/oauth-provider.spec.ts.
+      oauthProvider: true,
+    },
+    oauthProvider: {
+      adapter: createPrismaOAuthProviderAdapter(prisma),
+      // The consent page lives in the demo app (e2e/app/src/pages/ConsentPage.tsx).
+      consentUrl: (requestId) => `${APP_URL}/oauth/consent?request=${encodeURIComponent(requestId)}`,
+      scopes: {
+        'profile:read': 'See your username',
+        'notes:write': 'Add notes to your account',
+      },
+      userinfoScope: 'profile:read',
+      // Short, so the suite can watch an access token expire and be refreshed.
+      accessTokenTtlSec: 3,
     },
     tokenSettings: {
       jwtExpiry: 60, // 60 seconds for testing
@@ -90,7 +106,12 @@ const createContext = ({ req, res }: CreateHTTPContextOptions): TrpcContext => (
       path: '/',
     },
     emailService: createTestEmailAdapter(),
-  });
+  };
+
+  const { router: authRouter, t, authProcedure } = createAuthRouter(authConfig);
+  const oauth = createOAuthProvider(authConfig);
+  // An API route of this app that a connected app may call with its token.
+  const requireNotesWrite = oauth.requireOAuth('notes:write');
 
   export const router = t.mergeRouters(
     authRouter,
@@ -138,6 +159,46 @@ const createContext = ({ req, res }: CreateHTTPContextOptions): TrpcContext => (
       if (req.url === '/' || req.url === '/health') {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ status: 'ok' }));
+        return;
+      }
+
+      // The OAuth 2.0 provider's endpoints, as an app would mount them.
+      const path = (req.url ?? '').split('?')[0];
+      if (path === '/oauth/authorize' && req.method === 'GET') return void oauth.authorize(req, res);
+      if (path === '/oauth/token' && req.method === 'POST') return void oauth.token(req, res);
+      if (path === '/oauth/revoke' && req.method === 'POST') return void oauth.revoke(req, res);
+      if (path === '/oauth/userinfo' && req.method === 'GET') return void oauth.userinfo(req, res);
+
+      // A route guarded by an OAuth scope: answers who the token acts for.
+      if (path === '/v1/notes' && req.method === 'POST') {
+        return void requireNotesWrite(req, res, () => {
+          const access = (req as typeof req & { oauth: { userId: number; clientId: string } }).oauth;
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: true, userId: access.userId, clientId: access.clientId }));
+        });
+      }
+
+      // Test-only: register an OAuth client. A real app does this from its
+      // admin or a script; the secret is shown once.
+      if (path === '/test/oauth/client' && req.method === 'POST') {
+        void oauth
+          .createClient({
+            name: 'Test Connected App',
+            redirectUris: [`${API_URL}/test/oauth/callback`],
+            scopes: ['profile:read', 'notes:write'],
+          })
+          .then((client) => {
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify(client));
+          });
+        return;
+      }
+
+      // Test-only: where the "other app" receives the browser after consent.
+      // The suite reads the code or the error from this page's URL.
+      if (path === '/test/oauth/callback') {
+        res.writeHead(200, { 'Content-Type': 'text/html' });
+        res.end('<h1 id="callback">Callback</h1>');
         return;
       }
 

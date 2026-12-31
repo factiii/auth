@@ -5,6 +5,8 @@ import { LoginPage } from './pages/LoginPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { Dashboard } from './pages/Dashboard';
+import { ConsentPage } from './pages/ConsentPage';
+import { ConnectedAppsPage } from './pages/ConnectedAppsPage';
 import './App.css';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
@@ -53,6 +55,22 @@ function AppRoutes() {
         element={
           <ProtectedRoute>
             <Dashboard />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/oauth/consent"
+        element={
+          <ProtectedRoute>
+            <ConsentPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/connected-apps"
+        element={
+          <ProtectedRoute>
+            <ConnectedAppsPage />
           </ProtectedRoute>
         }
       />
