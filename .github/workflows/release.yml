@@ -26,7 +26,14 @@ jobs:
     name: Version & Publish
     runs-on: ubuntu-latest
     steps:
+      # Checked out with a deploy key (repo secret RELEASE_DEPLOY_KEY), not the
+      # default token. main requires a pull request and passing CI, and GitHub
+      # does not let the Actions token bypass that; a deploy key can be listed
+      # as a bypass actor on the "Protect main" ruleset, and this one is. The
+      # version commit and the tags below are pushed with it.
       - uses: actions/checkout@v7
+        with:
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
 
       - uses: pnpm/action-setup@v6
 
@@ -63,7 +70,7 @@ jobs:
         run: pnpm version-packages
 
       # Before publishing, on purpose. main is gated (pull request + CI), and
-      # this push relies on GitHub Actions being a bypass actor of the "Protect
+      # this push relies on the deploy key being a bypass actor of the "Protect
       # main" ruleset. If that ever stops working the job fails here, with
       # nothing published, instead of leaving npm ahead of main. If the publish
       # below fails after this push, the next run publishes it (see below).
