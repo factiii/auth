@@ -3,7 +3,7 @@ import type { CreateHTTPContextOptions } from '@trpc/server/adapters/standalone'
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
-import { createAuthRouter, createPrismaOAuthProviderAdapter, type EmailAdapter } from '../../src';
+import { createAuthRouter, createPrismaOAuthProviderAdapter, type AuthConfig, type EmailAdapter } from '../../src';
 import { createOAuthProvider } from '../../src/oauth-provider';
 import type { TrpcContext } from '../../src/types/trpc';
 
@@ -69,7 +69,7 @@ const createContext = ({ req, res }: CreateHTTPContextOptions): TrpcContext => (
 
 
   // One config for the tRPC router and the OAuth provider's HTTP endpoints.
-  const authConfig: Parameters<typeof createAuthRouter>[0] = {
+  const authConfig = {
     prisma: prisma,
     secrets: {
       jwt: 'test-jwt-secret-for-e2e-testing-only',
@@ -106,7 +106,7 @@ const createContext = ({ req, res }: CreateHTTPContextOptions): TrpcContext => (
       path: '/',
     },
     emailService: createTestEmailAdapter(),
-  };
+  } satisfies AuthConfig;
 
   const { router: authRouter, t, authProcedure } = createAuthRouter(authConfig);
   const oauth = createOAuthProvider(authConfig);
