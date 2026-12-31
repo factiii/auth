@@ -1,0 +1,20 @@
+# Postgres for the e2e suite and the demo app (`pnpm e2e`, `./start.sh`).
+# Throwaway: no volume, so `down` forgets everything and `migrate reset`
+# rebuilds it. Credentials are test-only and match e2e/ports.ts.
+#
+# The port is bound to localhost only. Set E2E_DB_PORT when 5444 is taken.
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: test
+      POSTGRES_PASSWORD: test
+      POSTGRES_DB: auth_test
+    ports:
+      - '127.0.0.1:${E2E_DB_PORT:-5444}:5432'
+    # `docker compose up --wait` returns once this passes.
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U test -d auth_test']
+      interval: 1s
+      timeout: 3s
+      retries: 30

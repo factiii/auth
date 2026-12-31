@@ -14,6 +14,8 @@ pnpm install
 - **Test client:** http://localhost:3456 (React app with signup, login, 2FA, password reset)
 - **API server:** http://localhost:3457
 
+If those ports are taken, set `E2E_APP_PORT`, `E2E_API_PORT` and `E2E_DB_PORT` (Postgres, default 5444) before `./start.sh` or `pnpm e2e`; `e2e/ports.ts` reads them. `pnpm e2e` needs Docker with Compose and, once, `pnpm exec playwright install chromium`.
+
 ### Seed accounts (created by `start.sh`)
 
 | Username   | Email              | Password   | Notes          |

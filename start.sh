@@ -42,8 +42,8 @@ pnpm tsx e2e/seed.ts
 # Start servers
 echo "[5/5] Starting servers..."
 echo ""
-echo "  Test client: http://localhost:3456"
-echo "  API server:  http://localhost:3457"
+echo "  Test client: http://localhost:${E2E_APP_PORT:-3456}"
+echo "  API server:  http://localhost:${E2E_API_PORT:-3457}"
 echo ""
 echo "  Test accounts (password: password123):"
 echo "    testuser / test@example.com"

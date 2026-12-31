@@ -77,7 +77,7 @@ test.describe('Password Change', () => {
     await expect(page.locator('.settings-panel .error')).toBeVisible();
   });
 
-  test('should validate new password minimum length (6 chars)', async ({ page }) => {
+  test('should validate new password minimum length (8 chars)', async ({ page }) => {
     const timestamp = Date.now();
     const { password } = await createUserAndLogin(page, timestamp);
 
@@ -89,7 +89,7 @@ test.describe('Password Change', () => {
 
     // Should show error about password length
     await expect(page.locator('.settings-panel .error')).toBeVisible();
-    await expect(page.locator('.settings-panel .error')).toContainText('6 characters');
+    await expect(page.locator('.settings-panel .error')).toContainText('8 characters');
   });
 
   test('should login with new password after change', async ({ page }) => {

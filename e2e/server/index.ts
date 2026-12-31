@@ -6,7 +6,7 @@ import { Pool } from 'pg';
 import { createAuthRouter, type EmailAdapter } from '../../src';
 import type { TrpcContext } from '../../src/types/trpc';
 
-const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://test:test@localhost:5444/auth_test';
+import { API_PORT, API_URL, DATABASE_URL } from '../ports';
 
 // Store tokens for testing - allows tests to retrieve tokens sent via email
 const testTokenStore: {
@@ -171,5 +171,5 @@ const createContext = ({ req, res }: CreateHTTPContextOptions): TrpcContext => (
     },
   });
 
-  server.listen(3457);
-  console.log('E2E API server running on http://localhost:3457');
+  server.listen(API_PORT);
+  console.log(`E2E API server running on ${API_URL}`);

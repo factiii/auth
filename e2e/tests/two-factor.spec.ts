@@ -204,7 +204,10 @@ test.describe('Two-Factor Authentication', () => {
       await expect(page.locator('#resetPassword')).toBeVisible();
     });
 
-    test('should initiate reset with credentials', async ({ page }) => {
+    // Since 1.0.2 the emailed 2FA reset refuses an account whose email is not
+    // confirmed (a fresh signup here), so the right password gets a refusal
+    // that says how to confirm it, not the code step.
+    test('should refuse a reset while the email is not confirmed', async ({ page }) => {
       const timestamp = Date.now();
       const { username, password } = await createUserAndLogin(page, timestamp);
 
@@ -221,8 +224,10 @@ test.describe('Two-Factor Authentication', () => {
       await page.fill('#resetPassword', password);
       await page.getByTestId('initiate-2fa-reset-btn').click();
 
-      // Should proceed to OTP step
-      await expect(page.locator('#resetOtp')).toBeVisible();
+      await expect(page.getByTestId('settings-message')).toContainText(
+        'Your email address is not confirmed'
+      );
+      await expect(page.locator('#resetOtp')).not.toBeVisible();
     });
 
     test('should allow canceling reset', async ({ page }) => {

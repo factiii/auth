@@ -3,7 +3,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 import bcrypt from 'bcryptjs';
 
-const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://test:test@localhost:5444/auth_test';
+import { DATABASE_URL } from './ports';
 
 async function seed() {
   const pool = new Pool({ connectionString: DATABASE_URL });

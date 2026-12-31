@@ -1,5 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 
+import { API_URL } from '../ports';
+
 test.describe('Password Reset - Request', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
@@ -125,7 +127,7 @@ test.describe('Password Reset - Complete', () => {
 
     // Get token from test endpoint
     const response = await page.request.get(
-      `http://localhost:3457/test/tokens?email=${encodeURIComponent(email)}&type=passwordReset`
+      `${API_URL}/test/tokens?email=${encodeURIComponent(email)}&type=passwordReset`
     );
     const data = await response.json();
     return { token: data.token, email };
@@ -252,7 +254,7 @@ test.describe('Password Reset - Complete', () => {
 
     // Get the reset token
     const response = await pageC.request.get(
-      `http://localhost:3457/test/tokens?email=${encodeURIComponent(email)}&type=passwordReset`
+      `${API_URL}/test/tokens?email=${encodeURIComponent(email)}&type=passwordReset`
     );
     const data = await response.json();
 

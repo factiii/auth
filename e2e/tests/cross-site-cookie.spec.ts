@@ -1,5 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 
+import { API_URL, APP_URL } from '../ports';
+
 test.describe('Cross-Site Cookie Behavior', () => {
   const createUserAndLogin = async (page: Page, timestamp: number) => {
     const rand = Math.random().toString(36).slice(2, 8);
@@ -26,17 +28,17 @@ test.describe('Cross-Site Cookie Behavior', () => {
 
     // Navigate to the API server (different port = different origin)
     // This simulates being on an external website
-    await page.goto('http://localhost:3457');
+    await page.goto(API_URL);
 
     // Inject a link pointing back to our app and click it
     // This simulates a user clicking a link on an external site
-    await page.evaluate(() => {
-      document.body.innerHTML = '<a id="back-link" href="http://localhost:3456">Go to app</a>';
-    });
+    await page.evaluate((appUrl) => {
+      document.body.innerHTML = `<a id="back-link" href="${appUrl}">Go to app</a>`;
+    }, APP_URL);
     await page.click('#back-link');
 
     // Wait for the app to load
-    await page.waitForURL('http://localhost:3456/**');
+    await page.waitForURL(`${APP_URL}/**`);
 
     // With sameSite=Lax, the cookie should be sent on this top-level navigation
     // so the user should still be authenticated
@@ -49,14 +51,14 @@ test.describe('Cross-Site Cookie Behavior', () => {
     const { username } = await createUserAndLogin(page, timestamp);
 
     // Navigate to external origin (API server)
-    await page.goto('http://localhost:3457');
+    await page.goto(API_URL);
 
     // Simulate a redirect back via JavaScript (like an OAuth callback redirect)
-    await page.evaluate(() => {
-      window.location.href = 'http://localhost:3456';
-    });
+    await page.evaluate((appUrl) => {
+      window.location.href = appUrl;
+    }, APP_URL);
 
-    await page.waitForURL('http://localhost:3456/**');
+    await page.waitForURL(`${APP_URL}/**`);
 
     // User should still be authenticated after cross-origin redirect
     await expect(page.locator('.dashboard')).toBeVisible();
@@ -70,14 +72,14 @@ test.describe('Cross-Site Cookie Behavior', () => {
     const { username } = await createUserAndLogin(page, timestamp);
 
     // Navigate to external origin
-    await page.goto('http://localhost:3457');
+    await page.goto(API_URL);
 
     // Open our app in a new tab from the external site (simulates target="_blank" link)
     const [newPage] = await Promise.all([
       context.waitForEvent('page'),
-      page.evaluate(() => {
-        window.open('http://localhost:3456', '_blank');
-      }),
+      page.evaluate((appUrl) => {
+        window.open(appUrl, '_blank');
+      }, APP_URL),
     ]);
 
     await newPage.waitForLoadState();

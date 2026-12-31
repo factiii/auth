@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
 
+import { API_URL } from '../ports';
+
 test.describe('Input Boundary Tests', () => {
   const timestamp = () => Date.now();
   const rand = () => Math.random().toString(36).slice(2, 8);
@@ -47,7 +49,7 @@ test.describe('Input Boundary Tests', () => {
         expect(loggedIn).toBe(false);
       }
 
-      const response = await request.post('http://localhost:3457/auth.signup', {
+      const response = await request.post(`${API_URL}/auth.signup`, {
         headers: { 'Content-Type': 'application/json' },
         data: { username: "'; DROP TABLE users;--", email: `sqldrop${ts}@example.com`, password: 'Password123' },
       });
@@ -111,7 +113,7 @@ test.describe('Input Boundary Tests', () => {
     });
 
     test('MUST reject null byte sequences via API', async ({ request }) => {
-      const response = await request.post('http://localhost:3457/auth.signup', {
+      const response = await request.post(`${API_URL}/auth.signup`, {
         headers: { 'Content-Type': 'application/json' },
         data: {
           username: 'admin\x00ignored',
@@ -243,7 +245,7 @@ test.describe('Input Boundary Tests', () => {
     });
 
     test('MUST reject CRLF via API', async ({ request }) => {
-      const response = await request.post('http://localhost:3457/auth.signup', {
+      const response = await request.post(`${API_URL}/auth.signup`, {
         headers: { 'Content-Type': 'application/json' },
         data: {
           username: 'test\r\nX-Injected: header',
@@ -313,7 +315,7 @@ test.describe('Input Boundary Tests', () => {
       ];
 
       for (const payload of confusionPayloads) {
-        const response = await request.post('http://localhost:3457/auth.signup', {
+        const response = await request.post(`${API_URL}/auth.signup`, {
           headers: { 'Content-Type': 'application/json' },
           data: payload,
         });
