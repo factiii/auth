@@ -1,7 +1,9 @@
 import { type EmailAdapter } from '../adapters';
-import type { DatabaseAdapter } from '../adapters/database';
 import type { DeviceAuthAdapter } from '../adapters/deviceAuth';
+import type { AuthUser, DatabaseAdapter } from '../adapters/database';
 import type { OAuthAccountAdapter } from '../adapters/oauthAccount';
+import type { OAuthProviderAdapter } from '../adapters/oauthProvider';
+import type { OAuthGrantRevokedEvent } from '../oauthProvider/service';
 import type { PasskeyAdapter } from '../adapters/passkey';
 import { type CookieSettings } from '../types';
 import type { OAuthKeys } from '../utilities/oauth';
@@ -78,6 +80,13 @@ export interface AuthFeatures {
   /** Enable WebAuthn passkey registration + authentication */
   passkey?: boolean;
   /**
+   * Let this app act as an OAuth 2.0 provider: `auth.oauth.*` for the consent
+   * page and the connected-apps list, plus the HTTP endpoints from
+   * `@factiii/auth/oauth-provider`. Requires `oauthProvider` config;
+   * `createAuthConfig` refuses to start without it. Off by default.
+   */
+  oauthProvider?: boolean;
+  /**
    * Whether signup collects a username. Defaults to `'optional'`.
    *
    * `'optional'` (the default) — `register` accepts email + password alone and
@@ -139,6 +148,13 @@ export interface AuthConfig<TExtensions extends SchemaExtensions = {}> {
    * providers (e.g. both Google and Apple).
    */
   oauthAccounts?: OAuthAccountAdapter;
+
+  /**
+   * OAuth 2.0 provider settings (required when features.oauthProvider is
+   * enabled). Not to be confused with `oauthKeys` / `oauthAccounts`, which are
+   * for signing in *with* Google or Apple.
+   */
+  oauthProvider?: OAuthProviderConfig;
 
   /**
    * Secret keys for JWT signing
@@ -234,6 +250,67 @@ export interface AuthConfig<TExtensions extends SchemaExtensions = {}> {
    * WebAuthn Relying Party configuration (required when features.passkey is enabled).
    */
   webauthn?: WebAuthnConfig;
+}
+
+export interface OAuthProviderConfig {
+  /** Storage for clients, consent requests, codes and tokens. */
+  adapter: OAuthProviderAdapter;
+  /**
+   * Your consent page for a request, e.g.
+   * ``(requestId) => `/oauth/consent?request=${requestId}` ``. The page calls
+   * `auth.oauth.pendingRequest` to draw itself and `auth.oauth.decide` with the
+   * answer. If the visitor is signed out, send them through sign-in and back to
+   * this same URL.
+   */
+  consentUrl: (requestId: string) => string;
+  /**
+   * Every scope a client may be given, with the sentence the consent page
+   * shows for it, e.g. `{ 'posts:write': 'Post to the blog as you' }`. The
+   * package fixes no scope names; a scope not listed here is refused.
+   */
+  scopes: Record<string, string>;
+  /** The scope the userinfo endpoint needs. Default `'profile:read'`. */
+  userinfoScope?: string;
+  /** The `name` userinfo returns. Default: the username, else `user-<id>`. */
+  userinfoName?: (user: AuthUser) => string;
+  /** Access token lifetime in seconds. Default 1 hour. */
+  accessTokenTtlSec?: number;
+  /** Refresh token lifetime in seconds. Default 60 days. */
+  refreshTokenTtlSec?: number;
+  /**
+   * Leeway for a refresh token that was just replaced, in seconds. Default 0.
+   *
+   * A refresh token works once; using it again revokes the whole connection,
+   * because the package cannot tell the real client from a thief. That also
+   * hits an honest client whose refresh answer was lost on the way, or that
+   * sent two refreshes at once: its user has to connect again.
+   *
+   * With a leeway, a refresh token replaced less than this long ago is honoured
+   * again and gets a fresh pair. The cost: a stolen refresh token replayed
+   * inside the window is not noticed. Keep it short (10 to 60 seconds).
+   */
+  refreshLeewaySec?: number;
+  /**
+   * Called whenever a user's connection to a client is revoked, with why:
+   * `refresh_token_reused` or `code_replayed` (possible theft: worth an email
+   * to the user), `account_unavailable`, `client_revoked`, `user_revoked`,
+   * `app_revoked`. Use it to tell the user or to log. Whatever it throws is
+   * ignored.
+   */
+  onGrantRevoked?: (event: OAuthGrantRevokedEvent) => void | Promise<void>;
+  /**
+   * Called when a user has connected a client and its first tokens are issued.
+   * Use it to tell the user ("Factiii was connected to your account") or to
+   * log. Whatever it throws is ignored.
+   */
+  onGrantIssued?: (event: { userId: number; clientId: string; scopes: string[] }) => void | Promise<void>;
+  /**
+   * Caps `GET /oauth/authorize` per IP (30 a minute). It is the one endpoint
+   * anyone can call without a secret, and each valid call stores a row. Pass
+   * your shared limiter, the same shape as `emailLogin.rateLimit`. Without it
+   * there is no cap here: limit the route at your proxy instead.
+   */
+  rateLimit?: RateLimit;
 }
 
 /**

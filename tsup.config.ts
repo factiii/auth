@@ -7,6 +7,7 @@ export default defineConfig({
     'src/validators.ts',
     'src/drizzle.ts',
     'src/stack-plugin.ts',
+    'src/oauth-provider.ts',
   ],
   format: ['esm', 'cjs'],
   dts: true,

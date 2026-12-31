@@ -9,6 +9,7 @@ import { EmailVerificationProcedureFactory } from './procedures/emailVerificatio
 import { MagicLinkProcedureFactory } from './procedures/magicLink';
 import { MultiAccountProcedureFactory } from './procedures/multiAccount';
 import { OAuthLoginProcedureFactory } from './procedures/oauth';
+import { OAuthProviderProcedureFactory } from './procedures/oauthProvider';
 import { PasskeyProcedureFactory } from './procedures/passkey';
 import { DeviceTwoFaProcedureFactory, StandardTwoFaProcedureFactory } from './procedures/twoFa';
 import type { AuthFeatures, TwoFaMode, UsernameMode } from './types/config';
@@ -92,6 +93,11 @@ class AuthScaffold<
       this.authProcedure
     );
 
+    const oauthProviderRoutes = new OAuthProviderProcedureFactory(
+      this.config,
+      this.authProcedure
+    ).createOAuthProviderProcedures();
+
     return {
       base: baseRoutes.createBaseProcedures(this.schemas),
       oauth: oAuthLoginRoutes.createOAuthLoginProcedures(this.schemas),
@@ -105,6 +111,10 @@ class AuthScaffold<
       // Nested sub-router → client.auth.passkey.*. Gated at runtime by
       // features.passkey (like oauth), so the shape is always present.
       passkey: this.t.router(passkeyRoutes.createPasskeyProcedures(this.schemas)),
+      // Nested sub-router → client.auth.oauth.*: this app as an OAuth provider
+      // (consent + connected apps). Gated at runtime by features.oauthProvider.
+      // Signing in *with* Google/Apple is the flat oAuthLogin/oAuthLink above.
+      oauthProvider: this.t.router(oauthProviderRoutes),
     };
   }
 }
@@ -160,6 +170,7 @@ function buildStandardAuthRouter<
     ...shared.multiAccount,
     passkey: shared.passkey,
     emailLogin: shared.emailLogin,
+    oauth: shared.oauthProvider,
   });
 
   const router = scaffold.t.router({ auth: authRouter });
@@ -201,6 +212,7 @@ function buildDeviceAuthRouter<
     ...shared.multiAccount,
     passkey: shared.passkey,
     emailLogin: shared.emailLogin,
+    oauth: shared.oauthProvider,
   });
 
   const router = scaffold.t.router({ auth: authRouter });

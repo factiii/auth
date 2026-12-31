@@ -57,6 +57,11 @@
       "import": "./dist/stack-plugin.mjs",
       "require": "./dist/stack-plugin.js"
     },
+    "./oauth-provider": {
+      "types": "./dist/oauth-provider.d.ts",
+      "import": "./dist/oauth-provider.mjs",
+      "require": "./dist/oauth-provider.js"
+    },
     "./prisma/schema.standard.prisma": "./prisma/schema.standard.prisma",
     "./prisma/schema.device.prisma": "./prisma/schema.device.prisma"
   },
@@ -80,7 +85,7 @@
     "seed": "tsx e2e/seed.ts",
     "clean": "rm -rf dist node_modules/.cache .turbo",
     "prepublishOnly": "npm run build",
-    "e2e": "pnpm e2e:db:up && playwright test --reporter=list; pnpm e2e:db:down",
+    "e2e": "pnpm e2e:db:up && (playwright test --reporter=list; code=$?; pnpm e2e:db:down; exit $code)",
     "e2e:ui": "pnpm e2e:db:up && playwright test --ui",
     "e2e:db:up": "docker compose -f e2e/docker-compose.yml up -d --wait && prisma generate --schema=e2e/server/schema.prisma --config=e2e/server/prisma.config.ts && prisma migrate reset --schema=e2e/server/schema.prisma --config=e2e/server/prisma.config.ts --force",
     "e2e:db:down": "docker compose -f e2e/docker-compose.yml down",
