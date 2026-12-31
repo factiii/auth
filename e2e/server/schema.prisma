@@ -50,6 +50,8 @@ model User {
   passwordReset PasswordReset[]
   otps          OTP[]
   admin         Admin?
+  oAuthCodes    OAuthCode[]
+  oAuthTokens   OAuthToken[]
 }
 
 model Session {
@@ -91,4 +93,72 @@ model OTP {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+// ── Optional: OAuth 2.0 provider (features.oauthProvider) ────────────────────
+// This app as the provider: other apps connect to a user's account. Used by
+// `createPrismaOAuthProviderAdapter`. Nothing here is stored in the clear:
+// secrets, codes and tokens are SHA-256 hashes. Lists are space-separated.
+
+model OAuthClient {
+  id           String   @id // the public client_id
+  secretHash   String
+  name         String
+  redirectUris String // space-separated; one "*" allowed in the host of an entry
+  scopes       String // space-separated
+  createdAt    DateTime @default(now())
+}
+
+// A consent request waiting for the user's answer (10 minutes).
+model OAuthRequest {
+  id            String   @id
+  clientId      String
+  redirectUri   String
+  scopes        String
+  codeChallenge String
+  state         String?
+  userId        Int? // null until the first signed-in user opens the consent page
+  expiresAt     DateTime
+
+  @@index([expiresAt])
+}
+
+model OAuthCode {
+  codeHash      String    @id
+  familyId      String
+  clientId      String
+  scopes        String
+  codeChallenge String
+  redirectUri   String
+  expiresAt     DateTime
+  usedAt        DateTime?
+  userId        Int
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, clientId])
+  @@index([expiresAt])
+}
+
+// One access + refresh pair. A refresh adds a row in the same family and
+// stamps replacedAt on the old one.
+model OAuthToken {
+  id               String    @id
+  familyId         String
+  clientId         String
+  scopes           String
+  accessTokenHash  String    @unique
+  refreshTokenHash String    @unique
+  accessExpiresAt  DateTime
+  refreshExpiresAt DateTime
+  grantedAt        DateTime
+  createdAt        DateTime
+  lastUsedAt       DateTime?
+  replacedAt       DateTime?
+  revokedAt        DateTime?
+  userId           Int
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([familyId])
+  @@index([userId, clientId])
+  @@index([refreshExpiresAt])
 }
