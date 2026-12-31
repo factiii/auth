@@ -103,6 +103,8 @@ describe('standard 2FA with secrets of both sizes', () => {
     return createAuthConfig({
       database: {
         user: { consumeBackupCode: vi.fn(async () => false), ...overrides },
+        // enableTwofa ends the account's other sessions.
+        session: { revokeAllByUserId: vi.fn(async () => {}) },
       },
       secrets: { jwt: 'test-secret-key' },
       features: { twoFa: true },
