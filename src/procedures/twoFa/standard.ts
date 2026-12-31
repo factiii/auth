@@ -151,6 +151,12 @@ export class StandardTwoFaProcedureFactory {
 
       await this.config.database.user.setTwoFaSecret(userId, secret, backupCodes);
 
+      // Turning 2FA on is a security event: every other session of this
+      // account ends, the same as in the device flow and on a password change.
+      // Someone already signed in elsewhere must not stay in past the moment
+      // the owner locks the account down. The session that enabled it stays.
+      await this.config.database.session.revokeAllByUserId(userId, ctx.sessionId);
+
       if (this.config.hooks?.onTwoFaStatusChanged) {
         await this.config.hooks.onTwoFaStatusChanged(userId, true);
       }
